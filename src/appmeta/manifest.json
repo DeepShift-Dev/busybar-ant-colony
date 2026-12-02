@@ -1,0 +1,10 @@
+{
+  "format_version": 1,
+  "id": "io.github.deepshift-dev.ants",
+  "name": "Ant Colony",
+  "version": "1.0.0",
+  "api_version": "27.14.0",
+  "description": "An ant colony digs, forages and grows in a cross-section of earth over days and weeks.",
+  "author": "DeepShift-Dev",
+  "heap_size_kib": 256
+}

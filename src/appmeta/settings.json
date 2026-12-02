@@ -1,0 +1,153 @@
+{
+  "format_version": 1,
+  "version": 9,
+  "fields": {
+    "look": {
+      "type": "enum",
+      "label": "Look",
+      "description": "Sand: light sand, dark ants. Earth: dark earth, red ants.",
+      "default": "sand",
+      "options": [
+        {
+          "value": "sand",
+          "label": "Sand"
+        },
+        {
+          "value": "earth",
+          "label": "Earth"
+        }
+      ]
+    },
+    "sky": {
+      "type": "enum",
+      "label": "Sky",
+      "description": "Clock: day and night follow the time.",
+      "default": "time",
+      "options": [
+        {
+          "value": "time",
+          "label": "Clock"
+        },
+        {
+          "value": "day",
+          "label": "Day"
+        },
+        {
+          "value": "night",
+          "label": "Night"
+        }
+      ]
+    },
+    "brightness": {
+      "type": "enum",
+      "label": "Brightness",
+      "description": "Night is for a dark room.",
+      "default": "bright",
+      "options": [
+        {
+          "value": "bright",
+          "label": "Bright"
+        },
+        {
+          "value": "dim",
+          "label": "Dim"
+        },
+        {
+          "value": "night",
+          "label": "Night"
+        }
+      ]
+    },
+    "pace": {
+      "type": "enum",
+      "label": "Pace",
+      "description": "Natural: the nest grows over weeks. Quick: a day of the colony's life passes every hour. Rapid: one passes every ten minutes. It goes on while the app is closed.",
+      "default": "natural",
+      "options": [
+        {
+          "value": "natural",
+          "label": "Natural"
+        },
+        {
+          "value": "quick",
+          "label": "Quick"
+        },
+        {
+          "value": "rapid",
+          "label": "Rapid"
+        }
+      ]
+    },
+    "sound": {
+      "type": "boolean",
+      "label": "Sounds",
+      "description": "A soft patter when food you drop lands, and a low note when the wheel reaches either end of the ground.",
+      "default": false
+    },
+    "show_tips": {
+      "type": "enum",
+      "label": "Show tips",
+      "description": "Once: the tips show the first time the app opens. Always: they show every time it opens.",
+      "default": "once",
+      "options": [
+        {
+          "value": "once",
+          "label": "Once"
+        },
+        {
+          "value": "always",
+          "label": "Always"
+        }
+      ]
+    },
+    "replay": {
+      "type": "boolean",
+      "label": "Replay on open",
+      "description": "Once the colony has spread over all eight soil screens, each time the app opens it plays the colony's whole life back, after any tips.",
+      "default": false
+    },
+    "skip": {
+      "type": "integer",
+      "label": "Skip ahead",
+      "description": "Change this number to have the colony live that many days at once (up to 5), played back quickly the next time the app shows it. It skips once for each change: to skip again, set another number.",
+      "default": 0,
+      "min": 0,
+      "max": 5,
+      "step": 1
+    },
+    "tour": {
+      "type": "enum",
+      "label": "Tour the nest",
+      "description": "How often the view moves by itself to the next screen where the colony is busy (where its nest has spread), or Off. A control, following an ant or the time-lapse holds it for a while.",
+      "default": "30s",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "20s",
+          "label": "20 sec"
+        },
+        {
+          "value": "30s",
+          "label": "30 sec"
+        },
+        {
+          "value": "1m",
+          "label": "1 min"
+        },
+        {
+          "value": "5m",
+          "label": "5 min"
+        }
+      ]
+    },
+    "new_colony": {
+      "type": "boolean",
+      "label": "New colony",
+      "description": "Turn on to start a new colony: the app asks first on the bar (Start: yes, Back: no), and the colony you have is not kept. It asks once; to start another later, turn this off and on again.",
+      "default": false
+    }
+  }
+}
