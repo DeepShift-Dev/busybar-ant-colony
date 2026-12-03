@@ -2,7 +2,7 @@
 
 A living ant colony in a cut through the ground, right on your desk. It grows over days and months, keeps living
 while the app is closed (up to a week at a time), and spreads along four screens of ground, down to a deep level and
-up into a hill: open it again and the nest has grown, and a time-lapse plays its whole life back in seconds. No two
+up into a hill: open it again and the nest has grown, and holding Start plays its whole life back in seconds. No two
 colonies are alike.
 
 ## What you see
