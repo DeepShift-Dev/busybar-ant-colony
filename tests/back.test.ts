@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { backOf, chartColumns, helpOf, storyOf } from "../src/back.ts";
+import { awayNote, backOf, chartColumns, helpOf, storyOf } from "../src/back.ts";
 import { type Colony, DAY_MIN, MAX_CATCH_UP_DAYS, MAX_RECORDS, catchUp, newColony } from "../src/colony.ts";
 import { MAP_H, MAP_W, mapPicture, viewDug } from "../src/map.ts";
 import { WHEEL_JOBS } from "../src/follow.ts";
@@ -29,8 +29,8 @@ function smallWidth(text: string): number {
 function grown(days: number, seed = 22): Colony {
   const end = Date.UTC(2026, 10, 26);
   const colony = newColony(seed, end - days * DAY_MIN * 60000);
-  const step = (MAX_CATCH_UP_DAYS - 20) * DAY_MIN * 60000;
-  for (let t = end - (days - MAX_CATCH_UP_DAYS + 20) * DAY_MIN * 60000; t < end; t += step) catchUp(colony, t, 1);
+  const step = MAX_CATCH_UP_DAYS * DAY_MIN * 60000;
+  for (let t = end - (days - MAX_CATCH_UP_DAYS) * DAY_MIN * 60000; t < end; t += step) catchUp(colony, t, 1);
   catchUp(colony, end, 1);
   return colony;
 }
@@ -109,14 +109,15 @@ test("the help lines name every control in the shared format, and fit left of th
   assert.deepEqual(help(storyOf(colony, { ...situation, lapseIndex: 3 })), ["START: STOP   OK: STOP   TURN: STOP", "BACK: STOP"], "any control stops the time-lapse");
   assert.deepEqual(help(storyOf(colony, { ...situation, tips: true })), ["START: NEXT   OK: NEXT   TURN: NEXT", "BACK: END TIPS"]);
   assert.deepEqual(help(storyOf(colony, { ...situation, asking: true })), ["START: YES", "BACK: NO"]);
-  assert.deepEqual(help(storyOf(colony, { ...situation, catchingUp: { left: 60, ahead: false } })), ["START: SKIP   OK: SKIP   TURN: SKIP", "BACK: SKIP"]);
-  // The note says why the days are playing: the time away, or "Skip ahead" in the settings.
+  // While the colony catches up the controls wait for it (no day is skipped); the bar's own held Back still leaves.
+  assert.deepEqual(help(storyOf(colony, { ...situation, catchingUp: { to: 30, ahead: false } })), ["HOLD BACK: LEAVE"]);
+  // The note says why the days are running (the time away, or "Skip ahead" in the settings) and how far they are.
   const noteOf = (ahead: boolean): string => {
-    const view = storyOf(colony, { ...situation, catchingUp: { left: 60, ahead } });
+    const view = storyOf(colony, { ...situation, catchingUp: { to: 30, ahead } });
     return view.mode === "colony" ? view.note : "";
   };
-  assert.match(noteOf(false), /^While you were away: day \d+$/);
-  assert.match(noteOf(true), /^Skipping ahead: day \d+$/);
+  assert.equal(noteOf(false), "Catching up: day 21 of 31");
+  assert.equal(noteOf(true), "Skipping ahead: day 21 of 31");
   const big = backOf(storyOf(colony, { ...situation, asking: true })).find((e) => e.id === "b_big");
   assert.ok(big?.type === "text" && big.text === "New colony?");
   // Every line, in every case, from x 4 to 4 px short of the status bar (at x 148), in the bar's own `small` widths: a
@@ -126,3 +127,12 @@ test("the help lines name every control in the shared format, and fit left of th
   }
 });
 
+test("after a catch-up the note says how much time went by and what was dug, and fits the display", () => {
+  assert.equal(awayNote(false, 3 * DAY_MIN, 48), "3 days went by: 48 cells dug");
+  assert.equal(awayNote(false, DAY_MIN, 1), "1 day went by: 1 cell dug");
+  assert.equal(awayNote(false, 9 * 60, 0), "9 hours went by", "under a day, in hours; nothing dug, nothing said of it");
+  assert.equal(awayNote(true, 5 * DAY_MIN, 20), "Skipped 5 days: 20 cells dug");
+  assert.equal(awayNote(false, 7 * DAY_MIN, -12), "7 days went by", "chambers filled in: no count");
+  // The longest it can be, on the back display's note line (from x 4, 4 px short of the status bar at x 148).
+  for (const note of [awayNote(false, 7 * DAY_MIN, 999), awayNote(true, 12 * DAY_MIN, 999)]) assert.ok(smallWidth(note) <= 140, `"${note}" is ${smallWidth(note)} px`);
+});

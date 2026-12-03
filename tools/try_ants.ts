@@ -12,7 +12,7 @@ const days = Number(process.argv[3] ?? 21);
 const seed = Number(process.argv[4] ?? 2);
 const start = Date.UTC(2026, 10, 1);
 const colony = newColony(seed, start);
-catchUp(colony, start + days * DAY_MIN * 60000, 1);
+for (let d = 1; d <= days; d += 1) catchUp(colony, start + d * DAY_MIN * 60000, 1);
 const crowd = newCrowd();
 const rand = randomOf({ state: 99 });
 const frames: { bg: string; ants: string }[] = [];

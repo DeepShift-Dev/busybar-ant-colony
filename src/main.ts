@@ -5,13 +5,14 @@
 //   Start        drop food on the grass: an ant finds it, others come and carry it in
 //   Start held   a time-lapse of the colony's whole life, moving to where it grew (any control stops it)
 //   Wheel        scroll across the screens, or up and down (hill, top, deep); following, the next ant
-//   OK           switch the wheel between across and up and down
-//   OK held      a card that asks "New colony?": Start/Pause starts one, Back keeps the colony there is
+//   OK           switch the wheel between across and up and down (held, the same: a new colony is started from
+//                the "New colony" setting, which asks on a card first)
 //   Back         follow an ant (in a spotlight, its story on the back display), or stop following
 //   Back held    leave (the bar's own way out). The colony lives on and has grown when the app is opened again
 //
 // A slow press counts as a press (input.ts). The first launch's tips go one card a press; Back puts them away (hints.ts).
-// At either end the picture nudges a pixel and back. Any control ends a catch-up and skips the days not yet replayed.
+// At either end the picture nudges a pixel and back. Opening the app runs the time it was closed first, behind one card
+// when it is long (no show of the days; the controls wait for it), then shows the colony as it is today.
 //
 // Now and then a visitor passes (visitors.ts): a beetle, a rain shower, a leaf, a butterfly. With "Sounds" on, food
 // the person dropped lands with a soft patter, and the ends of the ground have a soft low note (sound.ts).
@@ -22,7 +23,7 @@ import { device } from "@shared/device";
 import manifest from "./appmeta/manifest.json";
 import { type Ant, BITES, antLayer, dropCrumb, followable, foodSpot, landLeaf, newCrowd, populate, takeCover, update } from "./ants.ts";
 import { createAsk } from "./ask.ts";
-import { storyOf } from "./back.ts";
+import { awayNote, storyOf } from "./back.ts";
 import { type Colony, DAY_MIN, HEAD_START_DAYS, REACHED_CELLS, advance, day, floorsByScreen, fullyGrown, newColony, owed } from "./colony.ts";
 import { type Config, DEFAULTS, watchConfig } from "./config.ts";
 import { createDisplay } from "./display.ts";
@@ -35,7 +36,7 @@ import { locatorPicture, mapPicture, viewDug } from "./map.ts";
 import { createMessages } from "./messages.ts";
 import { LEVELS, SCREENS, VIEW_W, at } from "./nest.ts";
 import { LOOKS, picture, pictureKey, queenSpot } from "./picture.ts";
-import { SHOW_FROM_MIN, createPlayer } from "./playback.ts";
+import { CARD_FROM_MIN, createPlayer } from "./playback.ts";
 import { randomOf } from "./random.ts";
 import { createScreen } from "./screen.ts";
 import { createSound } from "./sound.ts";
@@ -66,6 +67,14 @@ const ANTS_AFTER_MS = 60;
 /** Small things kept at once when they change (food dropped, the screen in view), then at most this often. */
 /** How long the "New colony" card has to reach the bar before the colony's first days are worked out. */
 const FOUND_AFTER_MS = 80;
+/**
+ * The catch-up's card shows only once it has taken this long (a short one opens a moment later, with nothing flashed
+ * up), and its count moves on at most every PROGRESS_MS: each frame takes the bar's time from the days it runs.
+ */
+const CARD_AFTER_MS = 700;
+const PROGRESS_MS = 700;
+/** How long the back display says what went by while the app was closed. */
+const AWAY_NOTE_MS = 12000;
 const KEEP_EVERY_MS = 2000;
 
 function main(): void {
@@ -110,6 +119,9 @@ function main(): void {
   /** A new colony is being founded: its card shows meanwhile (restart). */
   const foundTimer = createTimer();
   let starting = false;
+  /** When the catch-up began, and when its card's count last moved on. */
+  let catchStart = 0;
+  let lastProgress = 0;
   let savedDay = -1;
   /** What the nest's picture was last made from: the colony's tick makes it again only when that changed. */
   let shownKey = "";
@@ -159,11 +171,13 @@ function main(): void {
   };
 
   const draw = (): void => {
-    if (stopped || colony === null || !display.ready) return;
+    const catching = player.catching;
+    if (stopped || colony === null || (!display.ready && catching === null)) return;
     const lapse = player.lapse;
-    const shownDay = lapse !== null ? lapse.day : player.catching !== null ? day(colony) : null;
+    const shownDay = lapse !== null ? lapse.day : null;
     const rain = scene?.raining === true ? (visitor?.night === true ? "night" : "day") : null;
-    const moment = { playing: shownDay !== null, light: config.light, day: shownDay, toast: messages.toast, locator: messages.locator ? locatorPicture(colony, view(), shownDay !== null) : null, hintCard: hints.card, asking: ask.open, starting, clouds: hill() || deep() ? 0 : (scene?.clouds ?? 0), rain: hill() || deep() ? null : rain, hill: hill(), nudge, spot: spotNow(colony) } as const;
+    const behind = catching === null ? null : { ahead: catching.ahead, day: day(colony), to: catching.to };
+    const moment = { playing: shownDay !== null || catching !== null, light: config.light, day: shownDay, toast: messages.toast, locator: messages.locator ? locatorPicture(colony, view(), shownDay !== null) : null, hintCard: hints.card, asking: ask.open, starting, catching: behind, clouds: hill() || deep() ? 0 : (scene?.clouds ?? 0), rain: hill() || deep() ? null : rain, hill: hill(), nudge, spot: spotNow(colony) } as const;
     const note = messages.note !== "" || visitor === null ? messages.note : noteOf(visitor);
     const here = mapNow(colony);
     display.show(moment, storyOf(colony, { lapseIndex: lapse?.index ?? null, lapseDay: lapse?.day, catchingUp: player.catching, followed, ant: followedAnt(), note, asking: ask.open, tips: hints.card !== null, job, following, place: here.place, map: here.data }));
@@ -206,10 +220,20 @@ function main(): void {
       drawNest();
       draw();
     },
-    caughtUp: () => {
+    progress: () => {
+      const now = Date.now();
+      if (now - catchStart < CARD_AFTER_MS || now - lastProgress < PROGRESS_MS) return;
+      lastProgress = now;
+      draw();
+    },
+    // Today, live, with a word on the back display of what went by meanwhile. Not saved behind the card (a big colony
+    // takes the bar a second to save): the colony's first run saves it, its day having changed, and so does leaving.
+    caughtUp: (done) => {
+      if (colony === null) return;
       nestChanged = true;
-      save(true);
+      lastProgress = 0;
       goLive();
+      messages.showNote(awayNote(done.ahead, done.minutes, colony.cells - done.cells), AWAY_NOTE_MS);
     },
     // The time-lapse goes to the screen where the colony grew most at each moment.
     moveTo: (place) => {
@@ -350,8 +374,8 @@ function main(): void {
     colonyTimer.start(COLONY_MS, colonyTick);
     if (player.catching !== null) return;
     const minutes = owed(colony, Date.now(), config.pace);
-    // A long gap (the bar's clock set forward, or the bar asleep) is shown as a catch-up, never run in one go.
-    if (minutes > SHOW_FROM_MIN) return catchUp(minutes);
+    // A long gap (the bar's clock set forward, or the bar asleep) runs behind the card, as on opening.
+    if (minutes > CARD_FROM_MIN) return catchUp(minutes);
     if (advance(colony, minutes, config.pace).nest) nestChanged = true;
     drawSky();
     const key = pictureKey(colony);
@@ -364,22 +388,23 @@ function main(): void {
     draw();
   };
 
+  /** Runs the colony through `minutes` of its time behind the card, then goes live on today (caughtUp). */
   const catchUp = (minutes: number, ahead = false): void => {
     stopFollowing();
+    antsTimer.cancel();
+    catchStart = Date.now();
     player.catchUp(minutes, ahead);
   };
 
   /**
    * "Skip ahead" (a play-test asked for a way to advance days): when the setting differs from the number last carried
-   * out, the colony's clock goes back that many days, so a catch-up plays them (a press ends it, as any catch-up). True
-   * when it did. Nothing happens while the settings are unread.
+   * out, the colony minutes of that many days, to run on top of any time away (the limit on the time away does not
+   * take them), behind the card as on opening; else 0. Nothing happens while the settings are unread.
    */
-  const skipAhead = (c: Colony): boolean => {
-    if (config.skip === null || config.skip === loadSkipped()) return false;
+  const skipAhead = (): number => {
+    if (config.skip === null || config.skip === loadSkipped()) return 0;
     saveSkipped(config.skip, report);
-    if (config.skip === 0) return false;
-    c.at -= (config.skip * DAY_MIN * 60000) / config.pace;
-    return true;
+    return config.skip * DAY_MIN;
   };
 
   // ------------------------------------------------------------ moving along the ground
@@ -595,7 +620,10 @@ function main(): void {
   /** A new colony, with its head start of a few days' digging done (its counter still starts at Day 1). */
   const found = (): Colony => newColony(Math.floor(rand() * 0x7fffffff), Date.now(), HEAD_START_DAYS);
 
-  /** Opens the saved colony (or founds one) and catches it up for the time the app was closed. */
+  /**
+   * Opens the saved colony (or founds one) on today: the time the app was closed is run first, behind a card when it is
+   * long (a play-test asked to open straight on the colony as it is now, like checking in on a real one).
+   */
   const open = (): void => {
     drawSky();
     const saved = loadColony();
@@ -608,9 +636,10 @@ function main(): void {
       nestChanged = true;
       save(true);
     }
-    const ahead = skipAhead(c);
-    const minutes = owed(c, Date.now(), config.pace);
-    if (minutes > SHOW_FROM_MIN) return catchUp(minutes, ahead);
+    // Skipped days put the colony's clock ahead of the bar's for a moment: its next run finds nothing owed.
+    const skip = skipAhead();
+    const minutes = owed(c, Date.now(), config.pace) + skip;
+    if (minutes > CARD_FROM_MIN) return catchUp(minutes, skip > 0);
     advance(c, minutes, config.pace);
     goLive();
   };
@@ -664,7 +693,7 @@ function main(): void {
   /**
    * "New colony" in the settings (moved there from a held OK, which could be pressed by accident): turned on, the card
    * asks once, Start: yes, Back: no. It asks again only after the setting was turned off in between (the app cannot
-   * turn it off itself). Not while days are playing to catch up: it asks once they have.
+   * turn it off itself). Not while the colony catches up: it asks once it is live.
    */
   const checkNewColony = (): void => {
     if (config.newColony === null || stopped || colony === null) return;
@@ -727,8 +756,9 @@ function main(): void {
       return;
     }
     if (colony === null) return;
-    // Any control ends a catch-up at once, skipping the days not yet replayed (a play-test asked for no wait), and a time-lapse.
-    if (player.catching !== null) return player.skipCatchUp();
+    // While the colony catches up the controls wait (no day is skipped: the clock never moves on without them); a held
+    // Back still leaves. Any control stops a time-lapse.
+    if (player.catching !== null) return;
     if (player.lapse !== null) return player.stopLapse();
     if (intent.kind === "food") dropFood(colony);
     else if (intent.kind === "along") turn(colony, intent.delta);
@@ -745,7 +775,9 @@ function main(): void {
     if (colony === null) return open();
     scheduleTour();
     checkNewColony();
-    if (skipAhead(colony) && player.catching === null) return catchUp(owed(colony, Date.now(), config.pace), true);
+    // Not while the colony catches up: the next look at the settings carries it out.
+    const skip = player.catching === null ? skipAhead() : 0;
+    if (skip > 0) return catchUp(owed(colony, Date.now(), config.pace) + skip, true);
     drawSky();
     drawNest();
     drawAnts();

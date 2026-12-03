@@ -150,6 +150,30 @@ export function roomOf(nest: Nest, i: number): number {
   return -1;
 }
 
+/**
+ * For roomIn: the rooms whose span covers each row, in order. A search over many cells makes it once, instead of looking
+ * at every room for each cell (that was a good part of a plan's time on the BUSY Bar, Dec 2).
+ */
+export function roomRows(nest: Nest): number[][] {
+  const rows: number[][] = [];
+  for (let y = 0; y < H; y += 1) rows.push([]);
+  for (let r = 0; r < nest.rooms.length; r += 1) {
+    const room = nest.rooms[r];
+    for (let y = Math.max(0, room.floor - room.height + 1); y <= room.floor && y < H; y += 1) rows[y].push(r);
+  }
+  return rows;
+}
+
+/** The room the cell at `x`, `y` lies in, or -1: the same answer as roomOf, from roomRows. */
+export function roomIn(nest: Nest, rows: readonly (readonly number[])[], x: number, y: number): number {
+  const list = rows[y];
+  for (let k = 0; k < list.length; k += 1) {
+    const room = nest.rooms[list[k]];
+    if (x >= room.x0 && x <= room.x1) return list[k];
+  }
+  return -1;
+}
+
 /** Opens a cell on `day`; 1 when it was soil until now (the nest grew by a cell), else 0. */
 function open(nest: Nest, i: number, day: number): number {
   if (nest.packed.size > 0) nest.packed.delete(i);
@@ -302,7 +326,13 @@ function allowed(p: Extract<Project, { kind: "tunnel" }>): Set<number> {
  * another stretch of it that runs alongside the way the branch goes.
  */
 export function behind(cells: number[], x0: number, y0: number, dx: number, dy: number): number[] {
-  return cells.filter((c) => (xOf(c) - x0) * dx + (yOf(c) - y0) * dy <= 0);
+  const out: number[] = [];
+  for (let k = 0; k < cells.length; k += 1) {
+    const c = cells[k];
+    const x = c % W;
+    if ((x - x0) * dx + ((c - x) / W - y0) * dy <= 0) out.push(c);
+  }
+  return out;
 }
 
 /**

@@ -1,8 +1,9 @@
 // What goes on the front display: the sky (an animation the BUSY Bar plays by itself), clouds and rain while a
 // shower passes, the nest (one picture of the screen in view), the ants on the move (one more picture over it, with
-// any visitor), and over them, when asked for, a dimmer, the day the time-lapse or catch-up shows, in the top right
-// corner the locator (a small map of where the view is) or a few words answering a control, the first launch's hint cards and the "New colony?"
-// card. The deep level's picture fills the display, over the sky. Above ground (the hill) the sky's strip sits lower.
+// any visitor), and over them, when asked for, a dimmer, the day the time-lapse shows, in the top right corner the
+// locator (a small map of where the view is) or a few words answering a control, the first launch's hint cards and the
+// "New colony?" card. The deep level's picture fills the display, over the sky. Above ground (the hill) the sky's strip
+// sits lower. While the colony catches up for the time away, one card alone (catchingFront).
 import { BUTTON_BLUE, type Button, buttonLine, buttonPicture, controlParts, tinyAdvance } from "./buttons.ts";
 import { SKY_STRIP_Y } from "./hill.ts";
 import { LOCATOR_W } from "./map.ts";
@@ -149,11 +150,12 @@ export function toastOf(text: string): Element[] {
  */
 export const HINTS: readonly { readonly button: Button | null; readonly control: string; readonly effect: string }[] = [
   { button: null, control: "Your colony grows", effect: "a little every day" },
+  // Right after it, as the time-lapse is the one way to watch it grow (the app opens on today, with no show).
+  { button: "holdStart", control: "Hold Start", effect: "to watch it grow" },
   { button: "start", control: "Press Start", effect: "to drop food" },
   { button: "turn", control: "Turn the wheel", effect: "to scroll across" },
   { button: "ok", control: "Press OK", effect: "Turn: up-down" },
   { button: "back", control: "Press Back", effect: "to follow an ant" },
-  { button: "holdStart", control: "Hold Start", effect: "for a time-lapse" },
   { button: null, control: "Faster or slower?", effect: "Set Pace in Setup" },
 ];
 export const HINT_CARDS = HINTS.length;
@@ -197,6 +199,38 @@ export function startingFront(): Element[] {
   return card(STARTING_LINES[0], STARTING_LINES[1]);
 }
 
+/** Where a catch-up is: whether "Skip ahead" asked for it, the day (from 0) the colony has reached, and the last. */
+export interface Catching {
+  readonly ahead: boolean;
+  readonly day: number;
+  readonly to: number;
+}
+
+/** The catch-up card's words: what is happening, and the day counting up to today (days counted from 1). */
+export function catchingLines(c: Catching): readonly [string, string] {
+  return [c.ahead ? "Skipping ahead" : "Catching up", `Day ${c.day + 1} of ${c.to + 1}`];
+}
+
+/**
+ * The rows of the catch-up card free across the whole display, between its two lines of words: a line of little ants
+ * marches along them (asked for in a play-test, to make the wait fun). The BUSY Bar plays them by itself (made by
+ * tools/make_art.py, 72x3), so they keep walking smoothly while the app is busy running the days.
+ */
+export const CARD_ANTS_Y = 7;
+export const CARD_ANTS_ROWS = 3;
+
+/**
+ * The card alone while the colony runs through the time the app was closed (a play-test found a show of one screen's
+ * days tiresome), with the ants marching between its lines: no sky or nest under it, so nothing else is sent
+ * meanwhile, and the dimmer over it.
+ */
+export function catchingFront(c: Catching, light: number): Element[] {
+  const [top, bottom] = catchingLines(c);
+  const ants: Element = { id: "h_ants", type: "animation", path: "animations/card_ants.anim", loop: true, section: "default", x: 0, y: CARD_ANTS_Y, align: "top_left", z_index: Z.hint + 1 };
+  const dimmer = dimmerOf(light);
+  return dimmer === null ? [...card(top, bottom), ants] : [...card(top, bottom), ants, dimmer];
+}
+
 /** Everything the front display shows at one moment. */
 export interface FrontView {
   readonly sky: Element;
@@ -207,7 +241,7 @@ export interface FrontView {
   readonly ants: Element | null;
   /** Brightness, in percent. */
   readonly light: number;
-  /** The day the time-lapse or catch-up shows; null when live. */
+  /** The day the time-lapse shows; null when live. */
   readonly day: number | null;
   readonly toast: string;
   /** The locator's picture while it shows (map.ts), or null. */
@@ -217,6 +251,8 @@ export interface FrontView {
   readonly asking: boolean;
   /** Whether a new colony is being founded (its card shows over everything but the dimmer). */
   readonly starting: boolean;
+  /** While the colony catches up (its card shows alone), else null. */
+  readonly catching: Catching | null;
   /** Clouds over the sky, 0 (none) to 3, and rain falling ("day" or "night" drops) or null. */
   readonly clouds: number;
   readonly rain: "day" | "night" | null;

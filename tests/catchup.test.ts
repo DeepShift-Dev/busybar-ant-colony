@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_MIN, HEAD_START_DAYS, MAX_CATCH_UP_DAYS, advance, catchUp, day, decode, encode, newColony, owed } from "../src/colony.ts";
-import { MIN_STAY, MOST_A_PICTURE, RUN_MS, lapseScreens, planCatchUp, runSome, startLapse, stepLapse } from "../src/playback.ts";
+import { CARD_FROM_MIN, MIN_STAY, RUN_MS, lapseScreens, planCatchUp, runSome, startLapse, stepLapse } from "../src/playback.ts";
 
 const START = Date.UTC(2026, 10, 1);
 const HOUR_MS = 3600000;
@@ -53,23 +53,27 @@ test("saved data reads back the same, and anything else is refused", () => {
   }
 });
 
-test("a catch-up plays a picture for every quarter second or so of the bar's time, at most two colony days each, and the time-lapse reaches today a picture at a time, the same days each, going where the colony grew", () => {
-  // A picture runs the colony for about RUN_MS of the bar's time, and at most MOST_A_PICTURE colony minutes.
+test("a catch-up runs behind the card in slices of about a quarter second of the bar's time, every minute owed and no more, and the time-lapse reaches today a picture at a time, the same days each, going where the colony grew", () => {
+  // A slice runs the colony for about RUN_MS of the bar's time, then lets the card and the controls have a moment.
   const quick = newColony(4, START);
-  const all = planCatchUp(5 * DAY_MIN);
+  const all = planCatchUp(quick, 5 * DAY_MIN);
+  assert.equal(all.to, 5, "it runs to day 6 (from 0: 5)");
+  assert.equal(all.cells, quick.cells, "and remembers the nest's size, to say what was dug");
   runSome(quick, all, 1, () => 0);
-  assert.equal(all.left, 5 * DAY_MIN - MOST_A_PICTURE, "with time to spare, two colony days a picture");
+  assert.equal(all.left, 0, "with time to spare, all of it in one slice");
+  assert.equal(day(quick), 5);
   let clock = 0;
-  const slow = planCatchUp(5 * DAY_MIN);
-  runSome(quick, slow, 1, () => (clock += 100));
-  assert.ok(slow.left > 5 * DAY_MIN - MOST_A_PICTURE && slow.left < 5 * DAY_MIN, "on a slow bar it stops once RUN_MS have gone");
-  assert.ok(RUN_MS <= 300, "a press is answered within about a third of a second, besides the picture");
-  const rest = planCatchUp(90);
-  runSome(quick, rest, 1, () => 0);
-  assert.equal(rest.left, 0, "the last picture runs only what is left");
+  const later = newColony(4, START);
+  const slow = planCatchUp(later, 5 * DAY_MIN);
+  runSome(later, slow, 1, () => (clock += 100));
+  assert.ok(slow.left > 0 && slow.left < 5 * DAY_MIN, "on a slow bar it stops once RUN_MS have gone");
+  assert.ok(RUN_MS <= 300, "Back is answered within about a third of a second");
+  while (slow.left > 0) runSome(later, slow, 1, () => (clock += 100));
+  assert.equal(encode(later), encode(quick), "in slices or in one go, the same days: none skipped");
+  assert.ok(CARD_FROM_MIN <= DAY_MIN, "an absence of a day or more runs behind the card");
   const c = newColony(2, START);
   assert.equal(startLapse(c.days), null, "nothing to look back on on the first day");
-  catchUp(c, START + 80 * 24 * HOUR_MS, 1);
+  for (let d = 1; d <= 80; d += 1) catchUp(c, START + d * 24 * HOUR_MS, 1);
   const lapse = startLapse(c.days);
   assert.ok(lapse !== null);
   let pictures = 1;

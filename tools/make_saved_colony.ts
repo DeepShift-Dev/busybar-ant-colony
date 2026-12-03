@@ -9,7 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { DAY_MIN, MAX_CATCH_UP_DAYS, catchUp, encode, newColony } from "../src/colony.ts";
 
-const STEP_DAYS = MAX_CATCH_UP_DAYS - 20;
+const STEP_DAYS = MAX_CATCH_UP_DAYS;
 
 const [out, days, hoursAgo, seed, short] = [process.argv[2], Number(process.argv[3] ?? 30), Number(process.argv[4] ?? 0), Number(process.argv[5] ?? 7), Number(process.argv[6] ?? 0)];
 const old = process.argv[7] === "old";

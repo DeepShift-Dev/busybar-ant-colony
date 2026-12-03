@@ -3,7 +3,7 @@
 // time-lapse's day with a chart of the ants day by day, what the "New colony?" card means, and which control does
 // what.
 import type { Ant } from "./ants.ts";
-import { type Colony, type DayRecord, day, young } from "./colony.ts";
+import { type Colony, DAY_MIN, type DayRecord, day, young } from "./colony.ts";
 import { type WheelJob, jobName, nextJob } from "./follow.ts";
 import type { Element } from "./screen.ts";
 
@@ -133,8 +133,8 @@ export type HelpFor = "live" | "lapse" | "tips" | "ask" | "catching";
 export function helpOf(kind: HelpFor, job: WheelJob, following = false): Help {
   if (kind === "tips") return ["START: NEXT   OK: NEXT   TURN: NEXT", "BACK: END TIPS"];
   if (kind === "ask") return ["START: YES", "BACK: NO"];
-  // Any control stops a time-lapse, and ends a catch-up, skipping the rest (a play-test asked for no wait).
-  if (kind === "catching") return ["START: SKIP   OK: SKIP   TURN: SKIP", "BACK: SKIP"];
+  // While the colony catches up, the controls wait for it (no day is skipped); the bar's own held Back still leaves.
+  if (kind === "catching") return ["HOLD BACK: LEAVE"];
   if (kind === "lapse") return ["START: STOP   OK: STOP   TURN: STOP", "BACK: STOP"];
   // Following, the wheel goes from ant to ant and Back stops it; otherwise the wheel scrolls one way and OK switches it.
   const turn = following ? "ANTS" : jobName(job);
@@ -188,8 +188,8 @@ export interface Situation {
   readonly lapseIndex: number | null;
   /** The day the time-lapse shows (its record is the nearest before it). */
   readonly lapseDay?: number;
-  /** While days are playing to catch up: whether "Skip ahead" asked for them. */
-  readonly catchingUp: { readonly ahead: boolean } | null;
+  /** While the colony catches up: whether "Skip ahead" asked for it, and the day (from 0) it runs to. */
+  readonly catchingUp: { readonly ahead: boolean; readonly to: number } | null;
   /** 0 for the queen, else an ant's id; -1 for nobody. */
   readonly followed: number;
   readonly ant: Ant | undefined;
@@ -222,8 +222,19 @@ export function storyOf(colony: Colony, s: Situation): BackView {
     return { mode: "follow", day: today, who: "The queen", doing, age: `${days(today + 1)} old, as old as the colony`, days: colony.days, help };
   }
   if (s.ant !== undefined) return { mode: "follow", day: today, who: `Worker ${s.ant.id}`, doing: s.ant.doing, age: `${days(s.ant.age)} old`, days: colony.days, help };
-  const note = s.catchingUp !== null ? `${s.catchingUp.ahead ? "Skipping ahead" : "While you were away"}: day ${today + 1}` : s.note;
+  const note = s.catchingUp !== null ? `${s.catchingUp.ahead ? "Skipping ahead" : "Catching up"}: day ${today + 1} of ${s.catchingUp.to + 1}` : s.note;
   return { mode: "colony", day: today, ants: Math.floor(colony.workers), young: Math.floor(young(colony)), cells: colony.cells, chambers: colony.nest.rooms.length, days: colony.days, note, place: s.place, map: s.map, help };
+}
+
+/**
+ * The note after a catch-up: how much of the colony's time went by (in its own days, at the pace) and what was dug
+ * meanwhile, so opening the app says what changed (the time-lapse shows it, on a held Start/Pause).
+ */
+export function awayNote(ahead: boolean, minutes: number, dug: number): string {
+  const hours = Math.round(minutes / 60);
+  const span = minutes >= DAY_MIN ? days(Math.round(minutes / DAY_MIN)) : hours === 1 ? "1 hour" : `${hours} hours`;
+  const head = ahead ? `Skipped ${span}` : `${span[0].toUpperCase()}${span.slice(1)} went by`;
+  return dug > 0 ? `${head}: ${dug === 1 ? "1 cell" : `${dug} cells`} dug` : head;
 }
 
 /** A short key for a back view, from its few fields: the display is made again only when it changes. */

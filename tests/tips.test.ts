@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUTTON_BLUE, type Button, advance, buttonPicture, controlParts } from "../src/buttons.ts";
-import { ASK_LINES, HINTS, HINT_CARDS, HINT_TEXT_X, STARTING_LINES, askFront, hintFront } from "../src/front.ts";
+import { ASK_LINES, CARD_ANTS_ROWS, CARD_ANTS_Y, HINTS, HINT_CARDS, HINT_TEXT_X, STARTING_LINES, askFront, catchingFront, catchingLines, hintFront } from "../src/front.ts";
 import type { Element } from "../src/screen.ts";
 
 /** How wide a text comes out in the bar's `small` font, from busy-lib's own table of advances. */
@@ -50,6 +50,26 @@ test("the new colony's card fits the display", () => {
   for (const line of STARTING_LINES) assert.ok(smallWidth(line) <= 70, `"${line}" is ${smallWidth(line)} px`);
 });
 
+test("the catch-up's card counts the days up to today and fits the display, with nothing under it", () => {
+  assert.deepEqual(catchingLines({ ahead: false, day: 203, to: 210 }), ["Catching up", "Day 204 of 211"]);
+  assert.deepEqual(catchingLines({ ahead: true, day: 9, to: 14 }), ["Skipping ahead", "Day 10 of 15"]);
+  // A colony years old, skipping ahead on top of a week away: still within the display.
+  for (const line of catchingLines({ ahead: true, day: 1987, to: 1999 })) assert.ok(smallWidth(line) <= 70, `"${line}" is ${smallWidth(line)} px`);
+  const card = catchingFront({ ahead: false, day: 3, to: 9 }, 100);
+  assert.ok(card.every((e) => e.id === "h_plate" || e.id === "h_ants" || e.id.startsWith("h0") || e.id.startsWith("h1")), "the card alone: no sky, nest or colony ants");
+  assert.ok(catchingFront({ ahead: false, day: 3, to: 9 }, 40).some((e) => e.id === "dimmer"), "and the dimmer over it");
+  // The marching ants: the bar's own animation, above the plate, in the rows between the two lines of words (the
+  // first line's letters reach row 6 at most, the second's start at row 10), and the strip is that tall.
+  const ants = card.find((e) => e.id === "h_ants");
+  const plate = card.find((e) => e.id === "h_plate");
+  assert.ok(ants?.type === "animation" && ants.loop === true && ants.path === "animations/card_ants.anim");
+  assert.ok((ants.z_index ?? 0) > (plate?.z_index ?? 0));
+  assert.equal(ants.y, CARD_ANTS_Y);
+  assert.ok(CARD_ANTS_Y >= 7 && CARD_ANTS_Y + CARD_ANTS_ROWS - 1 <= 9, "between the lines");
+  const anim = readFileSync(new URL("../src/animations/card_ants.anim", import.meta.url));
+  assert.ok(anim.length > 0 && anim.length < 64 * 1024, `the animation is there, and small (${anim.length} bytes)`);
+});
+
 test("each card pictures the button its words name", () => {
   const named = (control: string): Button | null => {
     if (control.startsWith("Turn")) return "turn";
@@ -67,6 +87,9 @@ test("each card pictures the button its words name", () => {
   // The first card says what the colony does by itself, the last where its pace is set; neither has a picture.
   assert.equal(HINTS[0].button, null);
   assert.match(`${HINTS[0].control} ${HINTS[0].effect}`, /grows/);
+  // The time-lapse right after it: the app opens on today, so a held Start/Pause is the way to watch it grow.
+  assert.equal(HINTS[1].button, "holdStart");
+  assert.match(HINTS[1].effect, /grow/);
   assert.equal(HINTS[HINT_CARDS - 1].button, null);
   assert.match(`${HINTS[HINT_CARDS - 1].control} ${HINTS[HINT_CARDS - 1].effect}`, /Pace in Setup/);
   for (const card of [0, HINT_CARDS - 1]) {

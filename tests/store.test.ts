@@ -24,8 +24,8 @@ beforeEach(() => kept.clear());
 function grown(days: number): Colony {
   const end = Date.UTC(2026, 10, 28);
   const colony = newColony(41, end - days * DAY_MIN * 60000);
-  const step = (MAX_CATCH_UP_DAYS - 20) * DAY_MIN * 60000;
-  for (let t = end - (days - MAX_CATCH_UP_DAYS + 20) * DAY_MIN * 60000; t < end; t += step) catchUp(colony, t, 1);
+  const step = MAX_CATCH_UP_DAYS * DAY_MIN * 60000;
+  for (let t = end - (days - MAX_CATCH_UP_DAYS) * DAY_MIN * 60000; t < end; t += step) catchUp(colony, t, 1);
   catchUp(colony, end, 1);
   return colony;
 }

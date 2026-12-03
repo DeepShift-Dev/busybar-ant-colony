@@ -11,7 +11,8 @@ export interface Messages {
   readonly toast: string;
   /** Whether the locator shows. */
   readonly locator: boolean;
-  showNote(text: string): void;
+  /** Shows a line on the back display for NOTE_MS, or `ms`. */
+  showNote(text: string, ms?: number): void;
   showToast(text: string): void;
   /** Shows the locator; `drawNow` false when the caller draws next anyway. */
   showLocator(drawNow?: boolean): void;
@@ -42,9 +43,9 @@ export function createMessages(draw: () => void): Messages {
     get locator() {
       return locator;
     },
-    showNote(text) {
+    showNote(text, ms = NOTE_MS) {
       note = text;
-      noteTimer.start(NOTE_MS, () => {
+      noteTimer.start(ms, () => {
         note = "";
         draw();
       });

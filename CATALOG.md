@@ -1,8 +1,9 @@
 # Ant Colony
 
 A living ant colony in a cut through the ground, right on your desk. It grows over days and months, keeps living
-while the app is closed, and spreads along four screens of ground, down to a deep level and up into a hill: open it
-again and the nest has grown, and a time-lapse plays its whole life back in seconds. No two colonies are alike.
+while the app is closed (up to a week at a time), and spreads along four screens of ground, down to a deep level and
+up into a hill: open it again and the nest has grown, and a time-lapse plays its whole life back in seconds. No two
+colonies are alike.
 
 ## What you see
 
@@ -40,7 +41,7 @@ again and the nest has grown, and a time-lapse plays its whole life back in seco
 - **Sounds:** off, or a soft patter when food you drop lands and a low note at the ends.
 - **Show tips:** Once, or Always (every time the app opens).
 - **Replay on open:** once the colony has spread over all eight soil screens, each launch plays its life back.
-- **Skip ahead:** a number of days, 0 to 5. Each time you change it, the colony lives that many days at once, played back quickly.
+- **Skip ahead:** a number of days, 0 to 5. Each time you change it, the colony lives that many days at once.
 - **Tour the nest:** every 30 seconds (or 20 seconds, a minute, 5 minutes, or off) the view moves by itself to the next screen where the colony is busy.
 - **New colony:** turn it on to start over. A card on the bar asks first: Start starts over, Back keeps the colony you have.
 

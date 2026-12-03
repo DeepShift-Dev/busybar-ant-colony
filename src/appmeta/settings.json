@@ -61,7 +61,7 @@
     "pace": {
       "type": "enum",
       "label": "Pace",
-      "description": "Natural: the nest grows over weeks. Quick: a day of the colony's life passes every hour. Rapid: one passes every ten minutes. It goes on while the app is closed.",
+      "description": "Natural: the nest grows over weeks. Quick: a day of the colony's life passes every hour. Rapid: one passes every ten minutes. It goes on while the app is closed, up to a week of the colony's days at a time.",
       "default": "natural",
       "options": [
         {
@@ -109,7 +109,7 @@
     "skip": {
       "type": "integer",
       "label": "Skip ahead",
-      "description": "Change this number to have the colony live that many days at once (up to 5), played back quickly the next time the app shows it. It skips once for each change: to skip again, set another number.",
+      "description": "Change this number to have the colony live that many days at once (up to 5), the next time the app shows it. It skips once for each change: to skip again, set another number.",
       "default": 0,
       "min": 0,
       "max": 5,

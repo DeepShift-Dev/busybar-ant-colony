@@ -1,7 +1,7 @@
 // The app's displays as layers it keeps: the sky, the nest and the ant layer on the front, and the back display,
 // which is made again only when what it says changes. One call shows them all through screen.ts.
 import { type BackView, backOf, keyOf } from "./back.ts";
-import { type FrontView, type SkyTime, antsOf, frontOf, nestOf, skyOf } from "./front.ts";
+import { type FrontView, type SkyTime, antsOf, catchingFront, frontOf, nestOf, skyOf } from "./front.ts";
 import type { Element, Screen } from "./screen.ts";
 
 /** What changes from one frame to the next, besides the layers. */
@@ -24,6 +24,7 @@ export function createDisplay(screen: Screen): Display {
   let backKey = "";
   let back: Element[] = [];
   return {
+    /** Ready for a frame of the colony (the catch-up's card needs neither layer). */
     get ready() {
       return sky !== null && nest !== null;
     },
@@ -40,13 +41,15 @@ export function createDisplay(screen: Screen): Display {
       ants = antsOf(picture);
     },
     show(moment, story) {
-      if (sky === null || nest === null) return;
+      if (moment.catching === null && (sky === null || nest === null)) return;
       const key = keyOf(story);
       if (key !== backKey) {
         backKey = key;
         back = backOf(story);
       }
-      // The ants (and any visitor) are hidden while days are playing: they would walk through the past.
+      if (moment.catching !== null) return screen.show([...catchingFront(moment.catching, moment.light), ...back]);
+      if (sky === null || nest === null) return;
+      // The ants (and any visitor) are hidden while the time-lapse plays: they would walk through the past.
       const live = !moment.playing;
       screen.show([...frontOf({ ...moment, sky, nest, ants: live ? ants : null, clouds: live ? moment.clouds : 0, rain: live ? moment.rain : null }), ...back]);
     },

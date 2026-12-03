@@ -21,13 +21,21 @@ spreads along and down. No two colonies are alike.
 
 A press held a moment too long still counts once: a slow press of Start/Pause on the card or of OK does what a quick
 one does (Start/Pause has a hold of its own here, the time-lapse). A new colony is not a control: it is started from
-the settings ("New colony", below), so it cannot be pressed by accident. A catch-up after the app was closed plays the
-missed days; any control ends it at once and skips the rest.
+the settings ("New colony", below), so it cannot be pressed by accident.
+
+Opening the app shows the colony as it is today, like checking in on a real one: the time it was closed is run first,
+up to a week of the colony's days, behind one card ("Catching up" / "Day 204 of 211") when that takes more than a
+moment, with no pictures of the days (a play-test found a show of one screen's days tiresome). Between the card's two
+lines a line of little ants marches across, carrying eggs, a leaf and a seed: an animation the bar plays by itself, so
+it stays smooth while the app is busy running the days. The controls wait for
+it (a held Back still leaves), and then the back display says what went by ("3 days went by: 48 cells dug"). To watch
+the days go by, hold Start/Pause for the time-lapse.
 
 A new colony starts with a head start: it has dug for five colony days already, so there are tunnels and ants at work
 from the first moment, but its day counter starts at Day 1. The first launch shows seven tips: that the colony grows a
-little every day; then one card a control: drop food, scroll across, OK for up and down, Back to follow an ant and the
-time-lapse; and last, "Faster or slower?" / "Set Pace in Setup". Each control's card pictures its
+little every day, and right after it "Hold Start" / "to watch it grow" (the time-lapse, the one way to see the days go
+by); then one card a control: drop food, scroll across, OK for up and down, Back to follow an ant; and last, "Faster
+or slower?" / "Set Pace in Setup". Each control's card pictures its
 button on the left, the same pictures as in the project's other apps: the Start/Pause plate (amber for a hold) and the
 wheel with its ring lit for a turn, its centre white for OK; the first and last cards teach no
 control and have no picture. On every card the control's name is in blue, as in all these apps ("Press **Start**",
@@ -43,8 +51,8 @@ the same corner, in white letters with a dark shadow and nothing behind them.
 
 The back display ends with every control, in the format all these apps share: `START: FOOD   OK: UP-DOWN`, then
 `TURN: ACROSS   HOLD START: REPLAY`, then `BACK: FOLLOW` (following: `TURN: ANTS` and
-`BACK: STOP`). While the time-lapse plays every control says `STOP`, during a catch-up `SKIP`; the tips and the card
-have their own lines.
+`BACK: STOP`). While the time-lapse plays every control says `STOP`; while the colony catches up, `HOLD BACK: LEAVE`
+(the other controls wait), under "Catching up: day 204 of 211"; the tips and the card have their own lines.
 
 **Visitors.** Now and then something passes by, about six times in a day of watching (two or three an hour at the
 Quick and Rapid paces), often enough to be seen and rarely enough to be a find: a beetle walking through on the grass,
@@ -63,7 +71,7 @@ who is visiting.
 | Sounds | Off, or On: a soft patter when food you drop lands, and a low note when the wheel reaches an end (the picture also nudges, so nothing is lost with sounds off) |
 | Show tips | Once (the tips show the first time the app opens) or Always (every time it opens) |
 | Replay on open | Off, or On: once the colony has spread over all eight soil screens, each launch plays its whole life back, after any tips (any control stops it) |
-| Skip ahead | A number of days, 0 to 5, 0 unless you set it (past five days a big colony's catch-up drags on): each time you change it, the colony lives that many days at once, played back quickly as a catch-up (the back display says "Skipping ahead"; any control ends it there). It skips once for each change: to skip again, set another number. It can be changed on the bar's own Setup screen or on its web page, also while the app is open |
+| Skip ahead | A number of days, 0 to 5, 0 unless you set it: each time you change it, the colony lives that many days at once, the same way as on opening, behind a "Skipping ahead" card when that takes more than a moment, then today (five days take a year-old colony about 4 seconds). The days are run on top of any time away. It skips once for each change: to skip again, set another number. It can be changed on the bar's own Setup screen or on its web page, also while the app is open |
 | Tour the nest | 30 sec (the default), 20 sec, 1 min, 5 min or Off: how long the view stays on a screen before it moves on by itself to the next screen the nest has spread to, along the ants' route (the top level left to right, then the deep level back), with the locator showing where. A control starts the wait again; it waits while you follow an ant, during the time-lapse or a catch-up, and while a tip or the card shows. Tour moves are not saved, so they write nothing to the bar's memory |
 | New colony | Off, or On to start a new colony: the app asks first on the bar ("New colony?" / "Start: yes  Back: no"); **Start** (pressed or held) starts over from day 1 and the colony you have is not kept, **Back** or any other control keeps it, and unanswered the card closes by itself after 15 seconds. It asks once: to start another colony later, turn it off and on again (the app cannot turn a setting off itself). It moved here from a held OK, which could be pressed by accident |
 
@@ -125,7 +133,7 @@ functions with tests.
    +-- view.ts      which screen of the ground the front display shows (or the hill above it)
    +-- mound.ts     the hill round each entrance as a shape (height, slopes, shading), for both screens that show it
    +-- hill.ts      above ground: the hills the soil carried up makes round the entrances, and the ants on them
-   +-- playback.ts  the time-lapse and the catch-up, planned and played a picture at a time
+   +-- playback.ts  the time-lapse, planned and played a picture at a time, and the catch-up, run behind one card
    +-- visitors.ts  the rare visitors: when the next comes, which, and where it is at any moment
    |
    |  the controls
@@ -179,14 +187,17 @@ the day it was dug, so the time-lapse can draw any day again.
 months, 14 KiB once it is a year old and spread over the ground), with the screen in view. It is written when the
 app is left (when the bar passes the held Back on), when its day turns, and at most every half hour; the food dropped
 and the screen in view are kept at once. The open cells are saved as runs along each row of the ground. When
-the app opens, the colony runs on for the time it was away, at most 60 days. A long absence is shown as it
-happens, a slice a picture, on the screen it was left on.
+the app opens, the colony runs on for the time it was away, at most a week of its days (the rest of a longer absence
+is not run: the colony waits; a play-test chose a week to keep the wait short), then shows today on the screen it was
+left on. A long absence runs in slices of about a quarter of a second of the bar's time, behind one card that counts
+the days, and the colony is saved by its first run after it, not behind the card.
 
 **Drawing.** Measured on the emulator, an app-drawn picture of the whole display costs about 100 ms to make on the
 BUSY Bar, and small changes reach the display 8 to 17 times a second. So:
 
 - The **sky** is an animation the bar plays by itself (`src/animations/sky_*.anim`, 72x3), and so is a shower's
-  **rain** (`rain.anim`, `rain_night.anim`), played over the sky under grey clouds (a see-through rectangle).
+  **rain** (`rain.anim`, `rain_night.anim`), played over the sky under grey clouds (a see-through rectangle). The
+  ants marching across the catch-up card are one more (`card_ants.anim`, 72x3, in the rows between its words).
 - The **nest** is one XPM picture of the screen in view, made again only when something in it changes or the
   screen changes. The soil's grain and the screen's own features are worked out once a screen. Each screen has its
   own palette (the bar draws an XPM of at most 32 colors): the top level has the grass, the topsoil and the heaps, the
@@ -220,17 +231,20 @@ count, not one object each, so a bigger colony takes no more memory (it levels o
 lays at most nine eggs a day and a worker lives about a month; only 3 to 14 ants are on the move on a screen and 3 on
 each hill, and the nest can never outgrow its 288x32 cells); the saved text is built
 around its long parts and joined once, without extra copies, and the colony is written without reading the old one back. Measured on
-the emulator (firmware 1.5.1 and 1.4.1, Dec 1), the heap peaks at about 195 KiB on a first launch and at 221 KiB
+the emulator (firmware 1.5.1 and 1.4.1, Dec 1 and 2), the heap peaks at about 195 KiB on a first launch, at 217 KiB
+with a year-old colony catching up a week and skipping five days, and at 221 KiB
 with a year-old colony spread over all eight screens (time-lapse, following, scrolling and a held Back to leave),
 inside the 256 KiB the app asks for with room to spare.
 
-**Speed.** A catch-up (after the app was closed, or Skip ahead) runs the colony for about a quarter of a second of the
-bar's time a picture, up to two colony days, and shows the next picture as soon as the bar has taken the last; any
-control ends it and skips the days not yet replayed. The slow part is the ants planning a new tunnel, about a second
-on a big colony and half a second on a new one, about twice a colony day; its cell checks are written out in full,
-since a function call costs far more than its arithmetic on the bar. Measured on firmware 1.5.1 and 1.4.1 (Dec 2):
-skipping three days takes about 6.5 seconds on a 200-day colony (it took 25 before) and 1 to 2 seconds on a new one
-(it took 19), twenty days about a minute. A screen
+**Speed.** Running the days (on opening, or Skip ahead) is nearly all the ants planning: a new tunnel, a new entrance
+or an old chamber to fill in, a few times a colony day, each a few tenths of a second on a big colony. The planning
+looks at the ground a byte of the floor bits at a time and passes over empty bytes whole, finds the chambers that span
+a row once rather than asking every chamber about every cell, and works out only the choice it draws; its cell checks
+are written out in full, since a function call costs far more than its arithmetic on the bar. Colonies grow exactly as
+before (five colonies grown 250 days match the old code's saved form at every 50 days). Measured on firmware 1.5.1 and
+1.4.1 (Dec 2, the same on both): a week away takes a year-old colony 7.4 seconds to catch up and show and a 200-day
+colony 10.5 seconds (with the old planning and no pictures about 13, and about 15 to 20 as a show of pictures);
+skipping five days takes a year-old colony about 4 seconds. A screen
 change takes about two thirds of a second on a big colony (the soil's colours are looked up once a screen, not for
 each cell, and the ants come just after the picture); saving a big colony when leaving about 1.5 seconds, skipped when
 it was saved in the last 10 minutes and no food was dropped since (and never while the time-lapse plays). The
@@ -263,7 +277,7 @@ only where food has room; the ants hurrying inside out of the rain, foragers wai
 beetle sending home only the ants near it), food landing with the patter and a leaf landing without it, the tips (one
 card a press, a turn counted once, Back putting them away, shown again after being cut short, Always; each card's
 words fitting beside its button's picture, the picture naming the right button, in the shared colours, above the
-plate; the first card on the colony growing and the last on its pace, with no picture; every control's name in blue,
+plate; the first card on the colony growing, the time-lapse's right after it, and the last on its pace; every control's name in blue,
 side by side with the rest of its line; the corner's "TURN:" in blue), the locator (the screen in view white wherever
 it is, the screens reached lighter, none shown as reached while days play, in the corner under the dimmer, and words
 taking the corner instead), the help
@@ -275,10 +289,12 @@ faster), the chambers for different jobs (every kind dug in a grown colony and t
 workers, the top-level kinds kept there, each drawn with what it holds, an old save given the new kinds once), the
 hill (its base on the top level the same, cell for cell, as above ground, walked over by the ants; growing slowly with the soil carried up, its picture under 32 colours with the sky's strip clear where no hill
 stands, its ants on its surface, named on the back display, lit on the map), and the catch-up after the app was closed (the clock set backwards, a long absence capped, a week caught
-up in one go matching seven daily visits, a catch-up cut short going on next time, saved data read back and
-corrupt data refused), the back display (a chart of the whole life from day 1 to today with the time-lapse's day
-always marked, every control named, the card's two answers, the catch-up saying whether it is the time away or Skip
-ahead), and the screen helper against a stand-in bar (only
+up in one go matching seven daily visits, a catch-up run in slices coming out the same as in one go, a catch-up cut
+short going on next time, saved data read back and corrupt data refused), the catch-up's card (counting the days to
+today, fitting the display, alone with the dimmer over it, its marching ants between the two lines), the back display (a chart of the whole life from day 1 to
+today with the time-lapse's day always marked, every control named, the card's two answers, the catch-up counting its
+days and saying whether it is the time away or Skip ahead, the note after it saying what went by and fitting), and the
+screen helper against a stand-in bar (only
 changes sent, a frame swapped in one request with what goes moved off the display and cleared only after, big frames
 in parts with what goes leading, an element moved off and wanted again drawn back in place, a refused draw or clear
 neither reported nor lost, other failures reported once, a frame sent whole after a reset, and a request a reset

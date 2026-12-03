@@ -30,7 +30,7 @@ export interface Config {
   readonly newColony: boolean | null;
 }
 
-/** The most days "Skip ahead" takes: past five a big colony's catch-up drags on (a play-test, Dec 2). */
+/** The most days "Skip ahead" takes: a big colony runs about a day a second, so past five the wait drags on (Dec 2). */
 export const MOST_SKIP = 5;
 
 /** "Tour the nest": how long the view stays on each busy screen, in ms; 0 is off. */

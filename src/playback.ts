@@ -1,6 +1,7 @@
-// The two ways the app plays the colony's days on the front display, a picture at a time: the time-lapse of its
-// whole life (a held Start/Pause), and the catch-up that shows it growing through the time the app was closed. Both say on the display which day they show. The plans are pure; the player
-// runs them.
+// The colony's days run two ways besides live: the time-lapse of its whole life (a held Start/Pause), played on the
+// front display a picture at a time with the day it shows, and the catch-up through the time the app was closed (or
+// "Skip ahead"), run behind one card with no pictures, so opening the app is like checking in on a real colony (a
+// play-test found a show of one screen's days tiresome). The plans are pure; the player runs them.
 //
 // No device imports, so it can be tried outside the BUSY Bar.
 import { type Colony, DAY_MIN, type DayRecord, advance } from "./colony.ts";
@@ -9,19 +10,18 @@ import { SOIL_SCREENS } from "./view.ts";
 import { createTimer } from "./timer.ts";
 
 /**
- * The time-lapse shows a picture this often (or as soon as the BUSY Bar can take one, if later), and the catch-up at
- * most every CATCH_UP_MS; a moment on the last one before the ants come back. A grown colony's picture takes the bar
- * about 0.3 s to make and 0.35 s to send (measured, Dec 1), the next being made while the last is sent.
+ * The time-lapse shows a picture this often (or as soon as the BUSY Bar can take one, if later), with a moment on the
+ * last one before the ants come back. A grown colony's picture takes the bar about 0.3 s to make and 0.35 s to send
+ * (measured, Dec 1), the next being made while the last is sent.
  */
 export const FRAME_MS = 420;
-export const CATCH_UP_MS = 150;
 export const HOLD_MS = 1500;
 /** At most this many pictures, so any life plays in about 15 seconds. */
 const MOST_FRAMES = 36;
 /** The fewest pictures the time-lapse shows on one screen before it moves to another. */
 export const MIN_STAY = 5;
-/** A catch-up shorter than this (colony minutes) is run in one go, without a show. */
-export const SHOW_FROM_MIN = 6 * 60;
+/** A catch-up shorter than this (colony minutes) is run in one go, with no card: a big colony runs it in a moment. */
+export const CARD_FROM_MIN = 6 * 60;
 
 /**
  * The time-lapse: the day it shows, the day record nearest before it (for the back display), and the picture it is
@@ -84,52 +84,56 @@ export function lapseScreens(dug: Int16Array, lapse: Pick<Lapse, "frames" | "las
   }
   const screens: number[] = [];
   let at = start;
+  /** Pictures shown on the screen it is at so far. */
   let since = 0;
-  // At least MIN_STAY pictures on a screen: each move costs the bar about twice a picture's time.
+  // At least MIN_STAY pictures on a screen: each move costs the bar about twice a picture's time. (The first screen
+  // could be left after one picture fewer, Dec 2.)
   for (let f = 0; f < frames; f += 1) {
     const row = f * SOIL_SCREENS;
     let best = at;
     for (let v = 0; v < SOIL_SCREENS; v += 1) if (counts[row + v] > counts[row + best]) best = v;
-    since += 1;
     if (best !== at && since >= MIN_STAY && counts[row + best] >= 3 && counts[row + best] >= 1.5 * counts[row + at]) {
       at = best;
       since = 0;
     }
     screens.push(at);
+    since += 1;
   }
   return screens;
 }
 
-/** The catch-up: colony minutes still to run, and whether "Skip ahead" asked for it. */
+/**
+ * The catch-up: colony minutes still to run of `minutes`, the day (from 0) it runs to, whether "Skip ahead" asked for
+ * it, and the colony's cells when it began (the back display then says how much was dug).
+ */
 export interface CatchUp {
   left: number;
+  readonly minutes: number;
+  readonly to: number;
   readonly ahead: boolean;
+  readonly cells: number;
 }
 
-export function planCatchUp(minutes: number, ahead = false): CatchUp {
-  return { left: minutes, ahead };
+export function planCatchUp(colony: Colony, minutes: number, ahead = false): CatchUp {
+  return { left: minutes, minutes, to: Math.floor((colony.age + minutes) / DAY_MIN), ahead, cells: colony.cells };
 }
 
 /**
- * A catch-up's picture runs the colony for about RUN_MS of the bar's own time, an hour of the colony's at a time, and
- * at most MOST_A_PICTURE colony minutes, so the day counter is seen to move. It used to run two colony hours a
- * picture, with a third of a second between pictures: skipping three days took the bar about 20 seconds, nearly all of
- * it pictures and waiting (a play-test found skipping days sluggish; measured Dec 2). A press waits at most one
- * picture's time.
+ * The catch-up runs in slices of about RUN_MS of the bar's own time, four colony hours at a time, with a moment
+ * between them (BREATHE_MS) for the card's count and the controls. It used to play a picture for each slice: running
+ * days is quicker with none (measured, Dec 2).
  */
 export const RUN_MS = 250;
-export const MOST_A_PICTURE = 2 * DAY_MIN;
-const RUN_STEP = 60;
+export const BREATHE_MS = 20;
+const RUN_STEP = 240;
 
-/** Runs a catch-up's next picture's worth of the colony's life (`now` is the bar's clock in ms). */
+/** Runs a slice of a catch-up (`now` is the bar's clock in ms). */
 export function runSome(colony: Colony, catching: CatchUp, pace: number, now: () => number = Date.now): void {
   const start = now();
-  let ran = 0;
-  while (catching.left > 1e-6 && ran < MOST_A_PICTURE) {
-    const step = Math.min(RUN_STEP, catching.left, MOST_A_PICTURE - ran);
+  while (catching.left > 1e-6) {
+    const step = Math.min(RUN_STEP, catching.left);
     advance(colony, step, pace);
     catching.left -= step;
-    ran += step;
     if (now() - start >= RUN_MS) break;
   }
 }
@@ -141,10 +145,15 @@ export interface Stage {
   readonly colony: () => Colony | null;
   /** Colony minutes per real minute. */
   readonly pace: () => number;
-  /** A new picture is due: the nest as the player shows it now. */
+  /** A new picture of the time-lapse is due: the nest as the player shows it now. */
   readonly redraw: () => void;
-  /** A catch-up finished: the colony is up to date and goes on live. */
-  readonly caughtUp: () => void;
+  /** The catch-up's card has a new count to show (after a slice), or it began. */
+  readonly progress: () => void;
+  /**
+   * A catch-up finished: the colony is up to date and goes on live. The bar's time it took is still owed, and the
+   * live colony's next run makes it up (the clock never moves on without the days being run).
+   */
+  readonly caughtUp: (done: CatchUp) => void;
   /** The time-lapse moves to another screen (placeOf, view.ts), where the colony grew most; null to keep the view. */
   readonly moveTo: ((screen: number) => void) | null;
   /** The screen in view (placeOf, view.ts), or -1 above ground (the time-lapse then stays there). */
@@ -168,10 +177,8 @@ export interface Player {
   /** Plays the time-lapse from the first day; false when there is nothing to look back on yet. */
   playLapse(): boolean;
   stopLapse(): void;
-  /** Plays `minutes` of the colony's life as a catch-up (`ahead` when "Skip ahead" asked for it). */
+  /** Runs `minutes` of the colony's life behind the card (`ahead` when "Skip ahead" asked for it). */
   catchUp(minutes: number, ahead?: boolean): void;
-  /** Ends a catch-up at once: the days not yet replayed are skipped (the colony's clock moves to now). */
-  skipCatchUp(): void;
   /** Stops everything, for leaving or a new colony. */
   stop(): void;
 }
@@ -210,29 +217,19 @@ export function createPlayer(stage: Stage): Player {
     timer.start(last ? HOLD_MS : Math.max(WAIT_STEP_MS, FRAME_MS - (Date.now() - began)), lapseTick);
   };
 
-  /** Milliseconds the catch-up has waited for the displays before its next picture. */
-  let catchWaited = 0;
-
-  /** The catch-up's next picture: as soon as the displays have taken the last one, at most every CATCH_UP_MS. */
+  /** The catch-up's next slice, after a moment for the displays and the controls. */
   const catchUpTick = (): void => {
     const colony = stage.colony();
     if (colony === null || catching === null) return;
-    if (stage.drawing?.() === true && catchWaited < WAIT_MOST_MS) {
-      catchWaited += WAIT_STEP_MS;
-      timer.start(WAIT_STEP_MS, catchUpTick);
-      return;
-    }
-    catchWaited = 0;
-    const began = Date.now();
     runSome(colony, catching, stage.pace());
     if (catching.left > 1e-6) {
-      stage.redraw();
-      timer.start(Math.max(WAIT_STEP_MS, CATCH_UP_MS - (Date.now() - began)), catchUpTick);
+      stage.progress();
+      timer.start(BREATHE_MS, catchUpTick);
       return;
     }
+    const done = catching;
     catching = null;
-    colony.at = Date.now();
-    stage.caughtUp();
+    stage.caughtUp(done);
   };
 
   const player: Player = {
@@ -263,20 +260,16 @@ export function createPlayer(stage: Stage): Player {
       stage.lapseEnded?.();
       stage.redraw();
     },
-    skipCatchUp() {
-      const colony = stage.colony();
-      if (catching === null || colony === null) return;
-      catching = null;
-      timer.cancel();
-      colony.at = Date.now();
-      stage.caughtUp();
-    },
     catchUp(minutes, ahead = false) {
+      const colony = stage.colony();
+      if (colony === null) return;
       lapse = null;
-      catching = planCatchUp(minutes, ahead);
-      catchWaited = 0;
-      timer.start(CATCH_UP_MS, catchUpTick);
-      stage.redraw();
+      screens = null;
+      timer.cancel();
+      catching = planCatchUp(colony, minutes, ahead);
+      // The card goes out first, then the days run.
+      stage.progress();
+      timer.start(BREATHE_MS * 4, catchUpTick);
     },
     stop() {
       lapse = null;

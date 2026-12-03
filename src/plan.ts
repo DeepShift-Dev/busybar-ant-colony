@@ -4,7 +4,7 @@
 // nurseries and bedrooms deep down, the food near the top. The digging itself, one piece at a time, is in nest.ts.
 //
 // No device imports: tools/grow.ts and tools/check_rules.ts run this under Node.
-import { H, LOW_FLOOR, type Nest, type Project, type Role, type Stones, TOP_FLOOR, TOPSOIL, VIEW_H, W, WALL, at, behind, canDig, nearOf, roomColumn, roomCells, roomOf, type Room, walkCount, walkNeighbours, xOf, yOf } from "./nest.ts";
+import { H, LOW_FLOOR, type Nest, type Project, type Role, type Stones, TOP_FLOOR, TOPSOIL, VIEW_H, W, WALL, at, behind, canDig, nearOf, roomColumn, roomIn, roomRows, type Room, xOf, yOf } from "./nest.ts";
 import { type Random, chance, pick, uniform } from "./random.ts";
 
 /**
@@ -51,7 +51,17 @@ function depthRange(room: Role | undefined, rand: Random, deep: number, toward: 
 export function branch(nest: Nest, stone: Stones, rand: Random, wanted: Role | undefined, exits: boolean, deep = 0, toward: Toward | null = null): Project | null {
   // Heading for the deep level, a tunnel leads to no chamber that is kept to the top level.
   const room = toward !== null && toward.deep && wanted !== undefined && TOP_ONLY.includes(wanted) ? undefined : wanted;
-  const roomCentres = nest.rooms.map((r) => [(r.x0 + r.x1) / 2, r.floor] as const);
+  // The chambers' middles, as two plain lists, and which chamber spans each row (looked at for every cell sampled).
+  const rooms = nest.rooms;
+  const midX: number[] = [];
+  const midY: number[] = [];
+  for (let r = 0; r < rooms.length; r += 1) {
+    midX.push((rooms[r].x0 + rooms[r].x1) / 2);
+    midY.push(rooms[r].floor);
+  }
+  const rows = roomRows(nest);
+  // A tunnel never aims above where it starts: a chamber kept near the top starts from above its deepest row.
+  const deepest = room !== undefined && TOP_ONLY.includes(room) ? DEPTH[room][1] : H;
   // Plain numbers for each place a branch could start: the cells it may touch are worked out again only for the one
   // chosen, so the BUSY Bar never holds a list of them for every candidate at once.
   const candidates: { weight: number; cell: number; side: number; ahead: number; fx: number; fy: number }[] = [];
@@ -60,19 +70,20 @@ export function branch(nest: Nest, stone: Stones, rand: Random, wanted: Role | u
   const dug = nest.dug;
   const sb = stone.bits;
   // A couple of dozen floor cells picked at random are plenty, and keep this quick on the BUSY Bar.
-  for (const i of sample(nest, rand, SAMPLES)) {
-    const x = xOf(i);
-    const y = yOf(i);
-    if (y < TOP_FLOOR) continue;
-    // A tunnel never aims above where it starts: a chamber kept near the top starts from above its deepest row.
-    if (room !== undefined && TOP_ONLY.includes(room) && y > DEPTH[room][1]) continue;
-    const inRoom = roomOf(nest, i);
+  const picked = sample(nest, rand, SAMPLES);
+  for (let p = 0; p < picked.length; p += 1) {
+    const i = picked[p];
+    const x = i % W;
+    const y = (i - x) / W;
+    if (y < TOP_FLOOR || y > deepest) continue;
+    const inRoom = roomIn(nest, rows, x, y);
     // How far it is from the chambers: a branch far from them has room to go somewhere.
     let far = 99;
-    for (const [cx, cy] of roomCentres) far = Math.min(far, Math.abs(cx - x) + 2 * Math.abs(cy - y));
+    for (let r = 0; r < midX.length; r += 1) far = Math.min(far, Math.abs(midX[r] - x) + 2 * Math.abs(midY[r] - y));
     // From a chamber only out of the ends of its floor. Side 0 goes down from the floor, UP up from the ceiling.
-    const sides = inRoom < 0 ? [-1, 0, 1, UP] : x === nest.rooms[inRoom].x0 ? [-1] : x === nest.rooms[inRoom].x1 ? [1] : [];
-    for (const side of sides) {
+    const sides = inRoom < 0 ? ALL_SIDES : x === rooms[inRoom].x0 ? LEFT_SIDE : x === rooms[inRoom].x1 ? RIGHT_SIDE : NO_SIDE;
+    for (let si = 0; si < sides.length; si += 1) {
+      const side = sides[si];
       const up = side === UP;
       const fx = up ? x : x + side;
       const fy = up ? y - 2 : side === 0 ? y + 1 : y;
@@ -121,7 +132,14 @@ export function branch(nest: Nest, stone: Stones, rand: Random, wanted: Role | u
     for (const c of candidates) total += c.weight;
     if (total <= 0) return null;
     let roll = rand() * total;
-    const drawn = candidates.find((c) => (roll -= c.weight) <= 0) ?? candidates[candidates.length - 1];
+    let drawn = candidates[candidates.length - 1];
+    for (let k = 0; k < candidates.length; k += 1) {
+      roll -= candidates[k].weight;
+      if (roll <= 0) {
+        drawn = candidates[k];
+        break;
+      }
+    }
     if (canDig(nest, stone, drawn.fx, drawn.fy, new Set(branchNear(nest, drawn.cell, drawn.side)), false)) chosen = drawn;
     else drawn.weight = 0;
   }
@@ -163,6 +181,11 @@ const CHECKS = 8;
 
 /** A branch up from a tunnel's ceiling (its side, as branch() counts them). */
 const UP = 2;
+/** The ways a branch may leave a floor cell: from a tunnel any, from a chamber only out of the ends of its floor. */
+const ALL_SIDES: readonly number[] = [-1, 0, 1, UP];
+const LEFT_SIDE: readonly number[] = [-1];
+const RIGHT_SIDE: readonly number[] = [1];
+const NO_SIDE: readonly number[] = [];
 
 /** Which way a branch down or up heads first: the cell's own coin, so it does not use up the colony's chances. */
 const hashSide = (i: number): boolean => (Math.imul(i + 1, 0x9e3779b1) >>> 16) % 2 === 0;
@@ -177,16 +200,32 @@ function branchNear(nest: Nest, cell: number, side: number): number[] {
 export function breakout(nest: Nest, stone: Stones, rand: Random): Project | null {
   // Shallow tunnels far from the other entrances first: each part of a wide nest gets its own way out. Only a few,
   // drawn by weight, are checked for room to dig up (the slow part on the BUSY Bar).
+  // The floors are found a byte of the floor bits at a time (a row starts on a byte), the same cells in the same order.
   const spots: { weight: number; i: number }[] = [];
   const bits = nest.walk.bits;
-  for (let i = W * TOP_FLOOR; i < W * (SHAFT_FROM + 1); i += 1) {
-    if ((bits[i >> 3] & (1 << (i & 7))) === 0) continue;
-    const x = xOf(i);
-    if (x < 4 || x > W - 5) continue;
-    let gap = W;
-    for (const e of nest.entrances) gap = Math.min(gap, Math.abs(e - x));
-    if (gap < 18 || roomOf(nest, i) >= 0) continue;
-    spots.push({ weight: (SHAFT_FROM + 1 - yOf(i)) * Math.min(gap, 72), i });
+  const doors = nest.entrances;
+  const rows = roomRows(nest);
+  // The columns 18 or more from every entrance (and 4 from the ends), as a mask for each byte of a row: in a wide nest
+  // most are not, and whole bytes are passed over at once.
+  const far = new Uint8Array(W / 8);
+  for (let x = 4; x <= W - 5; x += 1) far[x >> 3] |= 1 << (x & 7);
+  for (let e = 0; e < doors.length; e += 1) {
+    for (let x = Math.max(4, doors[e] - 17), end = Math.min(W - 5, doors[e] + 17); x <= end; x += 1) far[x >> 3] &= ~(1 << (x & 7));
+  }
+  for (let k = (W * TOP_FLOOR) >> 3, end = (W * (SHAFT_FROM + 1)) >> 3; k < end; k += 1) {
+    const v = bits[k] & far[k % (W / 8)];
+    if (v === 0) continue;
+    for (let b = 0; b < 8; b += 1) {
+      if ((v & (1 << b)) === 0) continue;
+      const i = k * 8 + b;
+      const x = i % W;
+      if (x < 4 || x > W - 5) continue;
+      let gap = W;
+      for (let e = 0; e < doors.length; e += 1) gap = Math.min(gap, Math.abs(doors[e] - x));
+      const y = (i - x) / W;
+      if (gap < 18 || roomIn(nest, rows, x, y) >= 0) continue;
+      spots.push({ weight: (SHAFT_FROM + 1 - y) * Math.min(gap, 72), i });
+    }
   }
   for (let tries = 0; tries < CHECKS && spots.length > 0; tries += 1) {
     let total = 0;
@@ -218,59 +257,146 @@ const SHAFT_FROM = 13;
 
 /** A chamber that may be filled in to make way for a new one: never the queen's, never the last of its kind. */
 export function fillable(nest: Nest, rand: Random): Project | null {
-  const choices: Project[] = [];
-  nest.rooms.forEach((room, r) => {
-    if (room.role === "queen") return;
-    if (nest.rooms.filter((o) => o.role === room.role).length < 2) return;
+  // Each choice as one number, a chamber's index or a dead end's last cell (-1 - cell): only the one drawn is worked
+  // out cell by cell (on the BUSY Bar, working out every one took most of a second, Dec 2). The same choice as before.
+  const choices: number[] = [];
+  const kinds: Partial<Record<Role, number>> = {};
+  for (const room of nest.rooms) kinds[room.role] = (kinds[room.role] ?? 0) + 1;
+  for (let r = 0; r < nest.rooms.length; r += 1) {
+    const room = nest.rooms[r];
+    if (room.role === "queen") continue;
+    if ((kinds[room.role] ?? 0) < 2) continue;
     // Only a chamber at the end of the line: filling one that tunnels go on from would cut them off.
-    if (ways(nest, room) > 1) return;
-    // From the far end back to the tunnel it hangs on, whichever side that is.
-    const leftIn = room.x0 > 0 && nest.walk.has(at(room.x0 - 1, room.floor));
-    const groups: number[][] = [];
-    for (let x = room.x0; x <= room.x1; x += 1) groups.push(roomColumn(room, x));
-    if (leftIn) groups.reverse();
-    choices.push({ kind: "fill", room: r, groups });
-  });
+    if (ways(nest, room) > 1) continue;
+    choices.push(r);
+  }
   // Dead-end tunnels, back to where they branch. The floors are found byte by byte of the floor bits: the BUSY Bar is
   // slow at looking at every cell of the ground one at a time.
   const bits = nest.walk.bits;
-  for (let k = (W * (TOPSOIL + 2)) >> 3; k < bits.length; k += 1) {
-    if (bits[k] === 0) continue;
+  const rows = roomRows(nest);
+  const row = W / 8;
+  const last = bits.length;
+  for (let k = (W * (TOPSOIL + 2)) >> 3; k < last; k += 1) {
+    const v = bits[k];
+    if (v === 0) continue;
+    // Each floor's neighbours a byte at a time (as walkCount): left and right from this byte and the ones beside it, up
+    // and down a row away. A dead end has exactly one.
+    const l = ((v << 1) | (bits[k - 1] >> 7)) & 0xff;
+    const r = (v >> 1) | (k + 1 < last ? (bits[k + 1] & 1) << 7 : 0);
+    const u = bits[k - row];
+    const d = k + row < last ? bits[k + row] : 0;
+    const one = v & (l | r | u | d) & ~((l & r) | (l & u) | (l & d) | (r & u) | (r & d) | (u & d));
+    if (one === 0) continue;
     for (let i = k * 8; i < k * 8 + 8; i += 1) {
-      if ((bits[k] & (1 << (i & 7))) === 0 || yOf(i) <= TOPSOIL + 1 || xOf(i) === 0 || xOf(i) === W - 1) continue;
-      if (walkCount(nest, i) !== 1 || roomOf(nest, i) >= 0) continue;
-      const groups = deadEnd(nest, i);
-      if (groups.length >= 4 && groups.length < 30) choices.push({ kind: "fill", room: -1, groups });
+      if ((one & (1 << (i & 7))) === 0) continue;
+      const x = i % W;
+      const y = (i - x) / W;
+      if (y <= TOPSOIL + 1 || x === 0 || x === W - 1) continue;
+      if (roomIn(nest, rows, x, y) >= 0) continue;
+      const steps = deadEnd(nest, rows, i, null);
+      if (steps >= 4 && steps < 30) choices.push(-1 - i);
     }
   }
-  return choices.length === 0 ? null : pick(rand, choices);
+  if (choices.length === 0) return null;
+  const chosen = pick(rand, choices);
+  if (chosen < 0) {
+    const groups: number[][] = [];
+    deadEnd(nest, rows, -1 - chosen, groups);
+    return { kind: "fill", room: -1, groups };
+  }
+  // A chamber, from the far end back to the tunnel it hangs on, whichever side that is.
+  const room = nest.rooms[chosen];
+  const leftIn = room.x0 > 0 && nest.walk.has(at(room.x0 - 1, room.floor));
+  const groups: number[][] = [];
+  for (let x = room.x0; x <= room.x1; x += 1) groups.push(roomColumn(room, x));
+  if (leftIn) groups.reverse();
+  return { kind: "fill", room: chosen, groups };
 }
 
-/** A dead end's cells, a group a step, from its end back to where it branches (at most 30 steps). */
-function deadEnd(nest: Nest, end: number): number[][] {
-  const groups: number[][] = [];
+/**
+ * How many steps a dead end runs from its end back to where it branches (at most 30), and into `groups` (unless null)
+ * its cells, a group a step.
+ */
+function deadEnd(nest: Nest, rows: readonly (readonly number[])[], end: number, groups: number[][] | null): number {
+  const bits = nest.walk.bits;
   let cell = end;
   let from = -1;
-  while (groups.length < 30) {
-    const next = walkNeighbours(nest, cell).filter((n) => n !== from);
-    if (next.length !== 1 || roomOf(nest, cell) >= 0) break;
+  let steps = 0;
+  while (steps < 30) {
+    // Its floor neighbours but the one it came from (as walkNeighbours: left, right, up, down): the way on, if one.
+    const x = cell % W;
+    let ways = 0;
+    let next = -1;
+    let c = cell - 1;
+    if (x > 0 && c !== from && (bits[c >> 3] & (1 << (c & 7))) !== 0) {
+      ways += 1;
+      next = c;
+    }
+    c = cell + 1;
+    if (x < W - 1 && c !== from && (bits[c >> 3] & (1 << (c & 7))) !== 0) {
+      ways += 1;
+      if (next < 0) next = c;
+    }
+    c = cell - W;
+    if (c >= 0 && c !== from && (bits[c >> 3] & (1 << (c & 7))) !== 0) {
+      ways += 1;
+      if (next < 0) next = c;
+    }
+    c = cell + W;
+    if (c < W * H && c !== from && (bits[c >> 3] & (1 << (c & 7))) !== 0) {
+      ways += 1;
+      if (next < 0) next = c;
+    }
+    if (ways !== 1) break;
+    const y = (cell - x) / W;
+    if (rows[y].length > 0 && roomIn(nest, rows, x, y) >= 0) break;
     // A dead end that went up from a tunnel ends in that tunnel's ceiling, which stays.
-    if (next[0] === cell + W) break;
-    const group = [cell];
-    if (nest.dug[cell - W] >= 0 && !nest.walk.has(cell - W)) group.push(cell - W);
-    groups.push(group);
+    if (next === cell + W) break;
+    if (groups !== null) {
+      const group = [cell];
+      if (nest.dug[cell - W] >= 0 && !nest.walk.has(cell - W)) group.push(cell - W);
+      groups.push(group);
+    }
+    steps += 1;
     from = cell;
-    cell = next[0];
+    cell = next;
   }
-  return groups;
+  return steps;
 }
 
-/** How many floor cells outside a chamber lead into it. */
+/**
+ * How many floor cells outside a chamber lead into it, counted up to two (more than one is all that is asked). Its
+ * cells are a dome (roomColumn), so the cells just outside it are known: above and below each column, beside its end
+ * columns, and where a column is shorter than the one beside it. Only those are looked at, with no lists or sets
+ * (looking at every cell's neighbours took the BUSY Bar a third of a second a fill, Dec 2). The same answer.
+ */
 function ways(nest: Nest, room: Room): number {
-  const inside = new Set(roomCells(room));
-  const doors = new Set<number>();
-  for (const c of inside) for (const n of walkNeighbours(nest, c)) if (!inside.has(n)) doors.add(n);
-  return doors.size;
+  const bits = nest.walk.bits;
+  const { x0, x1, floor, height } = room;
+  let first = -1;
+  let found = 0;
+  /** A cell just outside: counted when it is floor, once. */
+  const look = (x: number, y: number): void => {
+    if (found > 1 || x < 0 || x >= W || y < 0 || y >= H) return;
+    const c = y * W + x;
+    if ((bits[c >> 3] & (1 << (c & 7))) === 0 || c === first) return;
+    if (first < 0) first = c;
+    found += 1;
+  };
+  let before = 0;
+  for (let x = x0; x <= x1 + 1; x += 1) {
+    const rows = x > x1 ? 0 : Math.min(height, 2 + Math.min(x - x0, x1 - x));
+    if (x <= x1) {
+      look(x, floor - rows);
+      look(x, floor + 1);
+    }
+    // Between this column and the one before (or the ground beside an end), the taller one's cells the shorter lacks.
+    if (x === x0) for (let k = 0; k < rows; k += 1) look(x0 - 1, floor - k);
+    else if (rows > before) for (let k = before; k < rows; k += 1) look(x - 1, floor - k);
+    else for (let k = rows; k < before; k += 1) look(x, floor - k);
+    before = rows;
+  }
+  return found;
 }
 
 /** Cells looked at, at most, to sample a big nest's floors: the BUSY Bar is slow at long loops. */
@@ -297,13 +423,24 @@ function sample(nest: Nest, rand: Random, count: number): number[] {
   const rows = H - TOP_FLOOR;
   const floors: number[] = [];
   if (span * rows <= MOST_LOOKS) {
+    // A byte of the floor bits at a time, skipping empty ones: every floor in the span, in order.
     const wb = nest.walk.bits;
     for (let y = TOP_FLOOR; y < H; y += 1) {
-      for (let i = y * W + lo, end = y * W + hi; i <= end; i += 1) if ((wb[i >> 3] & (1 << (i & 7))) !== 0) floors.push(i);
+      const first = y * W + lo;
+      const last = y * W + hi;
+      for (let k = first >> 3; k <= last >> 3; k += 1) {
+        const v = wb[k];
+        if (v === 0) continue;
+        for (let b = 0; b < 8; b += 1) {
+          const i = k * 8 + b;
+          if (i >= first && i <= last && (v & (1 << b)) !== 0) floors.push(i);
+        }
+      }
     }
   } else {
     // Up to MOST_LOOKS looks, so each is kept to its two random numbers: the cell and its bit worked out here (on the
-    // BUSY Bar this search was most of the time a tunnel took to plan, Dec 2). The same cells as before.
+    // BUSY Bar this search was most of the time a tunnel took to plan, Dec 2). (Finding only `count` would be quicker,
+    // but colonies came out short of pantries more often.)
     const seen = new Set<number>();
     const wb = nest.walk.bits;
     for (let k = 0; k < MOST_LOOKS && floors.length < count * 3; k += 1) {

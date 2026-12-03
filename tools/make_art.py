@@ -4,7 +4,8 @@ Draws Ant Colony's sky: src/animations/sky_<time>.anim, a strip 72x3 across the 
 grass along its foot, for dawn, day, dusk and night. The BUSY Bar plays them by itself, 25 frames a second; the
 nest's picture is drawn over them with the sky left clear. Also the rain of a passing shower (src/visitors.ts):
 src/animations/rain.anim and rain_night.anim, drops falling through the same strip onto the grass, clear between them,
-played over the sky and under the nest's picture.
+played over the sky and under the nest's picture. And src/animations/card_ants.anim, a line of little ants marching
+across the free rows of the "Catching up" card (72x3, between its two lines of words), carrying eggs, a leaf and a seed.
 
     .tools/venv/bin/python ant-colony/tools/make_art.py [--sheet <out.png>]
 
@@ -46,6 +47,42 @@ RAIN = {
     "rain": [(190, 210, 236, 210), (222, 234, 250, 190), (200, 214, 236, 110)],
     "rain_night": [(92, 110, 144, 200), (122, 138, 170, 170), (100, 116, 150, 100)],
 }
+
+
+# The ants on the "Catching up" card: the red ants' colours (bright on the card's black), top lit, legs darkest, and
+# what they carry. One loop: the line moves on a whole display width, a pixel every STEP frames (8 pixels a second),
+# so its end joins its start. Each ant: where it is in the line, what it carries, and which foot it starts on.
+ANT_TOP, ANT_BODY, ANT_LEGS = (240, 90, 50, 255), (200, 60, 34, 255), (150, 38, 22, 255)
+CARRIED = {"egg": [(244, 236, 214, 255)], "leaf": [(110, 196, 72, 255), (84, 160, 56, 255)], "seed": [(214, 176, 112, 255)]}
+CARD_STEP = 3
+CARD_FRAMES = W * CARD_STEP
+LINE = [(0, "egg", 0), (15, None, 1), (28, "leaf", 0), (45, "seed", 1), (59, None, 0)]
+
+
+def card_ants_frames():
+    """A side view of each ant, facing right, six pixels long: abdomen, waist, head; three legs that change feet with every step."""
+    frames = []
+    for f in range(CARD_FRAMES):
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        moved = f // CARD_STEP
+
+        def put(x, y, color):
+            im.putpixel(((x + moved) % W, y), color)
+
+        for at, load, foot in LINE:
+            for x in (1, 2, 4, 5):
+                put(at + x, 0, ANT_TOP)
+            for x in range(6):
+                put(at + x, 1, ANT_BODY)
+            for x in ((1, 3, 5) if (moved + foot) % 2 == 0 else (0, 2, 4)):
+                put(at + x, 2, ANT_LEGS)
+            # Held in the jaws, in front of the head.
+            if load is not None:
+                for k, color in enumerate(CARRIED[load]):
+                    put(at + 6 + k, 0, color)
+                    put(at + 6 + k, 1, color)
+        frames.append(im)
+    return frames
 
 
 def encoder():
@@ -163,6 +200,12 @@ def main():
         print(f"  {path.relative_to(APP)}: {len(frames)} frames, {path.stat().st_size / 1024:.0f} KiB")
         under = sky_frames("day" if name == "rain" else "night")[0]
         stills.append(Image.alpha_composite(under, frames[0]))
+    frames = card_ants_frames()
+    path = OUT / "card_ants.anim"
+    with open(path, "wb") as out:
+        convert._do_convert({"fps": FPS, "color_mode": "argb8888", "sections": []}, frames, out)
+    print(f"  {path.relative_to(APP)}: {len(frames)} frames, {path.stat().st_size / 1024:.0f} KiB")
+    stills.append(frames[0])
     if sheet:
         big = Image.new("RGBA", (W * 8, (H * 8 + 4) * len(stills)), (30, 30, 30, 255))
         for i, im in enumerate(stills):

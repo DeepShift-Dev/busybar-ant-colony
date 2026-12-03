@@ -14,10 +14,11 @@ import { type Random, chance, pick, randomOf } from "./random.ts";
 
 export const DAY_MIN = 1440;
 /**
- * The colony never catches up more than this many days at once: after that long it is grown up anyway, and a big
- * colony's day takes the BUSY Bar a few seconds to run (60 days, chosen in a play-test).
+ * The colony never catches up more than this many days at once (the rest of a longer absence is not run: the colony
+ * waits). Opening the app runs the days first, and a big colony's day takes the BUSY Bar about a second, mostly the
+ * ants planning tunnels: a week keeps the wait to a few seconds (chosen in a play-test, Dec 2; it was 60 days).
  */
-export const MAX_CATCH_UP_DAYS = 60;
+export const MAX_CATCH_UP_DAYS = 7;
 /**
  * Day records kept at most (about three months of them, then thinned: the first day and every other day of the oldest):
  * more than the time-lapse has pictures (36), and each takes memory on the BUSY Bar (200 were too many for a fully
@@ -159,11 +160,12 @@ export function needed(colony: Colony): number {
   return LIFE.roomBase + LIFE.roomPerAnt * (colony.workers + LIFE.roomPerYoung * young(colony));
 }
 
-/** How many of each kind of chamber the floors hold, in cells of floor. */
-function floorOf(colony: Colony, role: Role): number {
-  let n = 0;
-  for (const room of colony.nest.rooms) if (room.role === role) n += room.x1 - room.x0 + 1;
-  return n;
+/** How many cells of floor each kind of chamber has, all counted in one look at the chambers. */
+function floorsOf(colony: Colony): Record<Role, number> {
+  const f: Record<Role, number> = { queen: 0, nursery: 0, pantry: 0, bedroom: 0, cocoon: 0, granary: 0, midden: 0 };
+  const rooms = colony.nest.rooms;
+  for (let r = 0; r < rooms.length; r += 1) f[rooms[r].role] += rooms[r].x1 - rooms[r].x0 + 1;
+  return f;
 }
 
 /** Workers a colony has before it digs each later kind of chamber: a young colony keeps to the first four. */
@@ -172,15 +174,16 @@ const ROOMS_FROM: Partial<Record<Role, number>> = { cocoon: 14, midden: 24, gran
 /** The kinds of chamber the colony is short of, most wanted first. */
 export function shortOf(colony: Colony): Role[] {
   // With a cocoon room the nurseries keep the eggs and grubs, and the cocoons go there; with a granary, the seeds.
-  const cocoons = floorOf(colony, "cocoon") > 0;
+  const f = floorsOf(colony);
+  const cocoons = f.cocoon > 0;
   const grubs = cocoons ? colony.eggs + colony.larvae : young(colony);
   const want: [Role, number][] = [
-    ["nursery", grubs / (floorOf(colony, "nursery") * 1.6 + 4)],
-    ["pantry", (colony.food * 0.6 + 4) / (floorOf(colony, "pantry") * 1.6 + 3)],
-    ["bedroom", (colony.workers * 0.45) / (floorOf(colony, "bedroom") * 0.9 + 2)],
-    ["cocoon", (colony.pupae + 2) / (floorOf(colony, "cocoon") * 1.2 + 2)],
-    ["granary", (colony.food * 0.4 + 2) / (floorOf(colony, "granary") * 1.6 + 2)],
-    ["midden", (colony.workers * 0.08) / (floorOf(colony, "midden") + 2)],
+    ["nursery", grubs / (f.nursery * 1.6 + 4)],
+    ["pantry", (colony.food * 0.6 + 4) / (f.pantry * 1.6 + 3)],
+    ["bedroom", (colony.workers * 0.45) / (f.bedroom * 0.9 + 2)],
+    ["cocoon", (colony.pupae + 2) / (f.cocoon * 1.2 + 2)],
+    ["granary", (colony.food * 0.4 + 2) / (f.granary * 1.6 + 2)],
+    ["midden", (colony.workers * 0.08) / (f.midden + 2)],
   ];
   return want
     .filter(([role, ratio]) => ratio > 0.8 && colony.workers >= (ROOMS_FROM[role] ?? 0))
@@ -190,7 +193,8 @@ export function shortOf(colony: Colony): Role[] {
 
 /** Bites of food the pantries and granaries hold at most. */
 function pantryRoom(colony: Colony): number {
-  return LIFE.pantryBase + (floorOf(colony, "pantry") + floorOf(colony, "granary")) * LIFE.pantryPerCell;
+  const f = floorsOf(colony);
+  return LIFE.pantryBase + (f.pantry + f.granary) * LIFE.pantryPerCell;
 }
 
 /** What happened in one stretch of time: what the live view needs to know. */
@@ -199,22 +203,31 @@ export interface Changes {
   nest: boolean;
 }
 
-/** Runs the colony on by `minutes` of its own time, in steps of at most half an hour. */
+/**
+ * Runs the colony on by `minutes` of its own time, in steps of at most half an hour. The pantry's room is worked out
+ * again only after a step that changed the chambers (one adds or takes away at most one; Dec 2, for the BUSY Bar).
+ */
 export function run(colony: Colony, minutes: number): Changes {
   const changes: Changes = { nest: false };
   const rand = randomOf(colony.rng);
+  let rooms = colony.nest.rooms.length;
+  let pantry = pantryRoom(colony);
   let left = minutes;
   while (left > 1e-6) {
     const dt = Math.min(30, left);
     left -= dt;
-    step(colony, dt, rand, changes);
+    step(colony, dt, rand, changes, pantry);
+    if (colony.nest.rooms.length !== rooms) {
+      rooms = colony.nest.rooms.length;
+      pantry = pantryRoom(colony);
+    }
   }
   return changes;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-function step(colony: Colony, dt: number, rand: Random, changes: Changes): void {
+function step(colony: Colony, dt: number, rand: Random, changes: Changes, pantry: number): void {
   const d = (dt / DAY_MIN) * LIFE_SPEED;
   const before = day(colony);
   const room = colony.cells;
@@ -241,7 +254,7 @@ function step(colony: Colony, dt: number, rand: Random, changes: Changes): void 
   colony.workers = Math.max(3, colony.workers + emerge - die);
   const income = (LIFE.foodBase + LIFE.foodPerWorker * colony.workers) * d;
   const eaten = (LIFE.eatenPerWorker * colony.workers + LIFE.eatenPerLarva * colony.larvae) * d;
-  colony.food = clamp(colony.food + income - eaten, 0, pantryRoom(colony));
+  colony.food = clamp(colony.food + income - eaten, 0, pantry);
 
   dig(colony, dt, rand, changes);
 

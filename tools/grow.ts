@@ -7,7 +7,7 @@
 // front (+7), to see what feeding does.
 // tools/render_growth.py turns the file into pictures.
 import { writeFileSync } from "node:fs";
-import { type Colony, DAY_MIN, catchUp, decode, encode, newColony, young } from "../src/colony.ts";
+import { type Colony, DAY_MIN, MAX_CATCH_UP_DAYS, catchUp, decode, encode, newColony, young } from "../src/colony.ts";
 import { LOOKS } from "../src/picture.ts";
 import { wholePicture as picture } from "./whole.ts";
 
@@ -39,10 +39,10 @@ const runs = seeds.map((arg) => {
     frames.push(picture(colony, LOOKS.sand));
     stats.push([d, Math.floor(colony.workers), Math.floor(young(colony)), Math.floor(colony.food), colony.cells, colony.nest.rooms.length, colony.nest.entrances.length, text.length]);
   }
-  // A whole absence of the same length in one go, to time the catch-up.
+  // The same days in the longest catch-ups the app allows, to time them.
   const fresh = newColony(seed, start);
   const t0 = performance.now();
-  catchUp(fresh, start + days * DAY_MIN * 60000, 1);
+  for (let d = MAX_CATCH_UP_DAYS; d < days + MAX_CATCH_UP_DAYS; d += MAX_CATCH_UP_DAYS) catchUp(fresh, start + Math.min(d, days) * DAY_MIN * 60000, 1);
   const whole = performance.now() - t0;
   const roles = colony.nest.rooms.map((r) => r.role);
   return { seed, fed, frames, stats, roles, whole, worst, earth: picture(colony, LOOKS.earth), lapse: [0, 3, 7, 14, 21, 28].map((d) => picture(colony, LOOKS.sand, { day: d })) };
